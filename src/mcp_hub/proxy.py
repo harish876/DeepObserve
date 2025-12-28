@@ -15,7 +15,6 @@ def mount_external_servers(mcp: FastMCP) -> None:
     """
     from src.config import Config
 
-    # Mount Prometheus MCP server
     try:
         prometheus_proxy = FastMCP.as_proxy(
             ProxyClient(Config.PROMETHEUS_MCP_URL),
@@ -26,7 +25,6 @@ def mount_external_servers(mcp: FastMCP) -> None:
     except Exception as e:
         print(f"⚠ Warning: Could not mount Prometheus MCP server: {e}")
 
-    # Mount Grafana MCP server (if configured)
     grafana_url = getattr(Config, "GRAFANA_MCP_URL", None)
     if grafana_url:
         try:

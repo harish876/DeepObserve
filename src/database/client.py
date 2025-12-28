@@ -63,3 +63,4 @@ class ResilientDBClient:
         """Close the HTTP session."""
         self.session.close()
 
+

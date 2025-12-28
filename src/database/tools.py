@@ -4,6 +4,7 @@ import requests
 from fastmcp import FastMCP
 from fastmcp.tools.tool import ToolResult
 from mcp.types import TextContent
+from mcp_ui_server import create_ui_resource
 from src.database.client import ResilientDBClient
 
 
@@ -170,6 +171,63 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient) -> None:
                     TextContent(type="text", text=summary),
                     ui_resource,  # Add the UI resource to content
                 ],
+                structured_content={
+                    "success": True,
+                    "resource_uri": visualizer_url,
+                    "visualizer_url": resource_uri,
+                    "request_id": request_id,
+                },
+            )
+        except Exception as e:
+            error_msg = str(e)
+            return ToolResult(
+                content=[TextContent(type="text", text=f"Error creating trace visualizer: {error_msg}")],
+                structured_content={
+                    "success": False,
+                    "error": error_msg,
+                },
+            )
+
+    @mcp.tool
+    def stock_trace_request(request_id: str = "") -> ToolResult:
+        """Trace a request across the PBFT consensus layer (stock format).
+
+        This tool displays a UI resource that allows you to trace a request
+        through the PBFT consensus layer using the ResilientDB visualizer.
+        Returns the UI resource directly without additional text content.
+
+        Args:
+            request_id: Optional request ID to filter the trace view.
+                       If not provided, shows the general visualizer.
+
+        Returns:
+            ToolResult with only the UI resource in content
+
+        Example:
+            stock_trace_request(request_id="tx_12345")
+        """
+        try:
+            # External URL for the visualizer
+            visualizer_url = "https://dev-res-view.vercel.app/pages/visualizer"
+            
+            # Construct the URI for the UI resource
+            resource_uri = f"ui://res_view/visualizer"
+            if request_id:
+                resource_uri = f"ui://res_view/visualizer/{request_id}"
+
+            # Create UI resource using mcp_ui_server
+            ui_resource = create_ui_resource({
+                "uri": resource_uri,
+                "content": {
+                    "type": "externalUrl",
+                    "iframeUrl": visualizer_url,
+                },
+                "encoding": "text",
+            })
+
+            # Return only the UI resource without text content
+            return ToolResult(
+                content=[ui_resource],
                 structured_content={
                     "success": True,
                     "resource_uri": resource_uri,
