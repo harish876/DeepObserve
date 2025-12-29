@@ -1,0 +1,30 @@
+{
+  "$schema": "https://gofastmcp.com/public/schemas/fastmcp.json/v1.json",
+  "source": {
+    "path": "server.py",
+    "entrypoint": "mcp"
+  },
+  "environment": {
+    "python": "3.10",
+    "dependencies": [
+      "fastmcp",
+      "mcp-ui-server>=1.0.0",
+      "requests"
+    ]
+  },
+  "deployment": {
+    "transport": "sse",
+    "host": "0.0.0.0",
+    "port": 3500,
+    "log_level": "INFO",
+    "env": {
+      "RESILIENTDB_BASE_URL": "${RESILIENTDB_BASE_URL:-https://dev-crow.resilientdb.com}",
+      "SERVER_HOST": "${SERVER_HOST:-0.0.0.0}",
+      "SERVER_PORT": "${SERVER_PORT:-3500}",
+      "SERVER_TRANSPORT": "${SERVER_TRANSPORT:-sse}",
+      "PROMETHEUS_MCP_URL": "${PROMETHEUS_MCP_URL:-https://resilient-prometheus-mcp-server.fastmcp.app/mcp}",
+      "GRAFANA_MCP_URL": "${GRAFANA_MCP_URL:-}"
+    }
+  }
+}
+
