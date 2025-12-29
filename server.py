@@ -34,9 +34,12 @@ def create_server() -> FastMCP:
     return mcp
 
 
+# Expose server instance for FastMCP CLI compatibility
+mcp = create_server()
+
+
 if __name__ == "__main__":
-    server = create_server()
-    server.run(
+    mcp.run(
         transport=Config.SERVER_TRANSPORT,
         host=Config.SERVER_HOST,
         port=Config.SERVER_PORT,
