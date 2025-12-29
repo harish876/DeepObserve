@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Git
+.git/
+.gitignore
+
+# Documentation
+*.md
+!README.md
+
+# External dependencies
+external/
+
+# Deployment
+deploy.sh
+DEPLOYMENT.md
+
+# Other
+*.log
+.DS_Store
+TODO.md
+

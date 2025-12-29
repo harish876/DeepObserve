@@ -1,0 +1,25 @@
+version: '3.8'
+
+services:
+  deepobserve:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deepobserve-mcp-server
+    ports:
+      - "3500:3500"
+    environment:
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=3500
+      - SERVER_TRANSPORT=sse
+      - RESILIENTDB_BASE_URL=${RESILIENTDB_BASE_URL:-https://dev-crow.resilientdb.com}
+      - PROMETHEUS_MCP_URL=${PROMETHEUS_MCP_URL:-https://resilient-prometheus-mcp-server.fastmcp.app/mcp}
+      - GRAFANA_MCP_URL=${GRAFANA_MCP_URL:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:3500/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+

@@ -1,0 +1,15 @@
+[submodule "external/monitoring/ResView"]
+	path = external/monitoring/ResView
+	url = https://github.com/ResilientApp/ResView.git
+	branch = resai-demo
+[submodule "external/monitoring/ResLens"]
+	path = external/monitoring/ResLens
+	url = https://github.com/harish876/ResLens.git
+	branch = main
+[submodule "external/monitoring/ResLens-Middleware"]
+	path = external/monitoring/ResLens-Middleware
+	url = https://github.com/harish876/ResLens-Middleware.git
+	branch = master
+[submodule "external/monitoring/prometheus"]
+	path = external/monitoring/prometheus
+	url = https://github.com/harish876/prometheus-mcp-server.git
