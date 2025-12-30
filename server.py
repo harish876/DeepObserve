@@ -29,8 +29,6 @@ def create_server() -> FastMCP:
 
     mount_external_servers(mcp)
 
-    # TODO: Register UI tools
-
     return mcp
 
 

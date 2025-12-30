@@ -126,7 +126,7 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient) -> None:
             )
 
     @mcp.tool
-    def trace_request(request_id: str = "") -> ToolResult:
+    def trace_request(request_id: str = "", enable_data_table: bool = False, enable_commit_graphs: bool = False) -> ToolResult:
         """Trace a request across the PBFT consensus layer.
 
         This tool displays a UI resource that allows you to trace a request
@@ -135,24 +135,31 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient) -> None:
         Args:
             request_id: Optional request ID to filter the trace view.
                        If not provided, shows the general visualizer.
+            enable_data_table: If True, enables the data table view (dataTable=true).
+            enable_commit_graphs: If True, enables the commit graphs view (mvt=true).
 
         Returns:
             ToolResult with a UI resource containing the trace visualizer
 
         Example:
-            trace_request(request_id="tx_12345")
+            trace_request(request_id="tx_12345", enable_data_table=True)
         """
         try:
-            # External URL for the visualizer
             visualizer_url = "https://dev-res-view.vercel.app/pages/visualizer"
             
-            # Construct the URI for the UI resource
-            resource_uri = f"ui://res_view/visualizer"
+            params = []
             if request_id:
-                resource_uri = f"ui://res_view/visualizer/{request_id}"
+                params.append(f"seq={request_id}")
+            if enable_data_table:
+                params.append("dataTable=true")
+            if enable_commit_graphs:
+                params.append("mvt=true")
+            
+            if params:
+                visualizer_url = f"{visualizer_url}?{'&'.join(params)}"
+            
+            resource_uri = "ui://res_view/visualizer"
 
-            # Create UI resource following MCP-UI protocol
-            # For external URLs, mimeType should be "text/uri-list"
             ui_resource = {
                 "type": "resource",
                 "resource": {
@@ -165,6 +172,10 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient) -> None:
             summary = "Opening trace visualizer to view request flow through PBFT consensus layer."
             if request_id:
                 summary += f" Filtering for request ID: {request_id}"
+            if enable_data_table:
+                summary += " Data table view enabled."
+            if enable_commit_graphs:
+                summary += " Commit graphs view enabled."
 
             return ToolResult(
                 content=[
@@ -176,6 +187,8 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient) -> None:
                     "resource_uri": visualizer_url,
                     "visualizer_url": resource_uri,
                     "request_id": request_id,
+                    "enable_data_table": enable_data_table,
+                    "enable_commit_graphs": enable_commit_graphs,
                 },
             )
         except Exception as e:
@@ -187,61 +200,3 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient) -> None:
                     "error": error_msg,
                 },
             )
-
-    @mcp.tool
-    def stock_trace_request(request_id: str = "") -> ToolResult:
-        """Trace a request across the PBFT consensus layer (stock format).
-
-        This tool displays a UI resource that allows you to trace a request
-        through the PBFT consensus layer using the ResilientDB visualizer.
-        Returns the UI resource directly without additional text content.
-
-        Args:
-            request_id: Optional request ID to filter the trace view.
-                       If not provided, shows the general visualizer.
-
-        Returns:
-            ToolResult with only the UI resource in content
-
-        Example:
-            stock_trace_request(request_id="tx_12345")
-        """
-        try:
-            # External URL for the visualizer
-            visualizer_url = "https://dev-res-view.vercel.app/pages/visualizer"
-            
-            # Construct the URI for the UI resource
-            resource_uri = f"ui://res_view/visualizer"
-            if request_id:
-                resource_uri = f"ui://res_view/visualizer/{request_id}"
-
-            # Create UI resource using mcp_ui_server
-            ui_resource = create_ui_resource({
-                "uri": resource_uri,
-                "content": {
-                    "type": "externalUrl",
-                    "iframeUrl": visualizer_url,
-                },
-                "encoding": "text",
-            })
-
-            # Return only the UI resource without text content
-            return ToolResult(
-                content=[ui_resource],
-                structured_content={
-                    "success": True,
-                    "resource_uri": resource_uri,
-                    "visualizer_url": visualizer_url,
-                    "request_id": request_id,
-                },
-            )
-        except Exception as e:
-            error_msg = str(e)
-            return ToolResult(
-                content=[TextContent(type="text", text=f"Error creating trace visualizer: {error_msg}")],
-                structured_content={
-                    "success": False,
-                    "error": error_msg,
-                },
-            )
-
