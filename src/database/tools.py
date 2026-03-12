@@ -208,48 +208,128 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient,  prometh
     @mcp.tool
 
     async def regression_test() -> ToolResult:
-        '''query client_summary_sum{job="cpp_client_5", metrics="client_latency"}.'''
+        """Run a regression test comparing current vs baseline client latency and throughput."""
+        
+        baseline_latency_query = 'avg_over_time((rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[10m]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[10m]) > 0)[5d: 10m])'
+        current_latency_query = 'rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[3h]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[3h])'
+        current_client_throughput = 'rate(client_summary_count{job="cpp_client_5"}[3h])'
+        baseline_client_throughput = '''avg_over_time((rate(client_summary_count{job="cpp_client_5"}[10m]) > 0)[7d:10m])'''
+        
+        
+        def extract_value(result) -> float | None:
+            """Extract the scalar value from a Prometheus query result."""
+            
+            content = "\n".join(
+                item.text if hasattr(item, "text") else str(item)
+                for item in result.content
+            ) if result.content else None
+            if not content:
+                return None
+
+            data = json.loads(content)
+            results = data.get("result", [])
+            return float(results[0]["value"][1]) if results else None
+        
+        
+        def compute_change(current: float | None, baseline: float | None) -> tuple[float | None, float | None]:
+            """Compute absolute and percent change between current and baseline."""
+            
+            if current is None or baseline is None or baseline == 0:
+                return None, None
+            change = current - baseline
+            percent = (change / baseline) * 100
+            return change, percent
+        
+        def build_summary(
+        baseline_latency, current_latency, latency_pct,
+        baseline_throughput, current_throughput, throughput_pct) -> str:
+            """Build a human-readable summary interpreting the regression test results."""
+            lines = ["Regression Test Results:\n"]
+
+            # Latency analysis
+            if latency_pct is not None:
+                direction = "increased" if latency_pct > 0 else "decreased"
+                lines.append(f"Latency {direction} by {abs(latency_pct):.2f}% "
+                            f"(Baseline: {baseline_latency:.4f}s → Current: {current_latency:.4f}s).")
+            else:
+                lines.append("Latency: insufficient data to compare.")
+
+            # Throughput analysis
+            if throughput_pct is not None:
+                direction = "decreased" if throughput_pct < 0 else "increased"
+                lines.append(f"Throughput {direction} by {abs(throughput_pct):.2f}% "
+                            f"(Baseline: {baseline_throughput:.4f} req/s → Current: {current_throughput:.4f} req/s).")
+            else:
+                lines.append("Throughput: insufficient data to compare.")
+
+            # Interpretation
+            if latency_pct is not None and throughput_pct is not None:
+                if latency_pct > 0 and throughput_pct < 0:
+                    lines.append(
+                        "\nInterpretation: Latency has increased while throughput has dropped. "
+                        "This suggests the system is processing requests more slowly than during the baseline period, "
+                        "likely due to increased load, resource contention, or a performance regression in the consensus layer."
+                    )
+                elif latency_pct > 0 and throughput_pct >= 0:
+                    lines.append(
+                        "\nInterpretation: Latency has increased but throughput remains stable or has improved. "
+                        "This could indicate that individual requests are taking longer to process, "
+                        "possibly due to larger transaction sizes or increased processing overhead."
+                    )
+                elif latency_pct <= 0 and throughput_pct < 0:
+                    lines.append(
+                        "\nInterpretation: Latency has improved but throughput has dropped. "
+                        "The system is handling fewer requests but processing them faster. "
+                        "This may indicate reduced client load rather than a system issue."
+                    )
+                elif latency_pct <= 0 and throughput_pct >= 0:
+                    lines.append(
+                        "\nInterpretation: Both latency and throughput have improved compared to the baseline. "
+                        "The system appears to be performing better than the last active period."
+                    )
+
+            return "\n".join(lines)
+        
+        
         try:
             async with Client(prometheus_url) as client:
-                baseline_latency_query = 'avg_over_time((rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[10m]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[10m]) > 0)[5d: 10m])'
-                current_latency_query = 'rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[10m]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[10m])'
-                current_client_throughput = 'rate(client_summary_count{job="cpp_client_5"}[10m])'
-                baseline_client_throughput = '''avg_over_time((rate(client_summary_count{job="cpp_client_5"}[10m]) > 0)[7d:10m])'''
-                
-                
-                
                 baseline_latency_result = await client.call_tool("execute_query", {"query": baseline_latency_query})
                 current_latency_result = await client.call_tool("execute_query", {"query": current_latency_query})
-                baseline_latency_content = "\n".join(
-                    item.text if hasattr(item, "text") else str(item)
-                    for item in baseline_latency_result.content
-                ) if baseline_latency_result.content else "No data returned"
+                baseline_throughput_result = await client.call_tool("execute_query", {"query": baseline_client_throughput})
+                current_throughput_result = await client.call_tool("execute_query", {"query": current_client_throughput})
                 
-                current_latency_content = "\n".join(
-                    item.text if hasattr(item, "text") else str(item)
-                    for item in current_latency_result.content
-                ) if current_latency_result.content else "No data returned"
+            base_latency = extract_value(baseline_latency_result)
+            current_latency = extract_value(current_latency_result)
+            base_throughput = extract_value(baseline_throughput_result)
+            current_throughput = extract_value(current_throughput_result)
+            change_in_latency, percent_change_in_latency = compute_change(current_latency, base_latency)
+            change_in_throughput, percent_change_in_throughput = compute_change(current_throughput, base_throughput)
 
-            data = json.loads(baseline_latency_content)
-            base_latency = data.get("result")[0]['value'][1] if data.get("result") else "No result"
-            data = json.loads(current_latency_content)
-            current_latency = data.get("result")[0]['value'][1] if data.get("result") else "No result"
-            change_in_latency = float(current_latency) - float(base_latency) if base_latency != "No result" and current_latency != "No result" else "Cannot calculate change in latency"
-            percent_change_in_latency = (change_in_latency / float(base_latency) * 100) if isinstance(change_in_latency, (int, float)) and float(base_latency) != 0 else "Cannot calculate percent change in latency"
+            summary = (
+              build_summary(
+                base_latency, current_latency, percent_change_in_latency,
+                base_throughput, current_throughput, percent_change_in_throughput )
+            )
 
             return ToolResult(
-                content=[TextContent(type="text", text=f"Regression test result:\n{base_latency, current_latency, change_in_latency, percent_change_in_latency}")],
+                content=[TextContent(type="text", text=f"{summary}")],
                 structured_content={
                     "success": True,
-                    "metric": "base_latency, current_latency",
-                    "response": {
-                        "base_latency": base_latency,
-                        "current_latency": current_latency,
-                        "change_in_latency": change_in_latency,
-                        "percent_change_in_latency": percent_change_in_latency,
+                    "latency": {
+                        "baseline": base_latency,
+                        "current": current_latency,
+                        "change": change_in_latency,
+                        "percent_change": percent_change_in_latency,
                     },
+                    "throughput": {
+                        "baseline": base_throughput,
+                        "current": current_throughput,
+                        "change": change_in_throughput,
+                        "percent_change": percent_change_in_throughput,
+                    },
+                    'Summary': summary,
                 },
-                )
+            )
         except Exception as e:
             error_msg = str(e)
             return ToolResult(
