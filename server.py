@@ -25,7 +25,7 @@ def create_server() -> FastMCP:
     register_healthcheck_resource(mcp)
 
     db_client = ResilientDBClient(base_url=Config.RESILIENTDB_BASE_URL)
-    register_database_tools(mcp, db_client)
+    register_database_tools(mcp, db_client, Config.PROMETHEUS_MCP_URL)
 
     mount_external_servers(mcp)
 

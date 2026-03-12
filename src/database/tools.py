@@ -1,19 +1,23 @@
 """Database tools for the MCP server."""
 
+import mcp
 import requests
 from fastmcp import FastMCP
 from fastmcp.tools.tool import ToolResult
 from mcp.types import TextContent
 from mcp_ui_server import create_ui_resource
 from src.database.client import ResilientDBClient
+from fastmcp import Client
+import json
 
 
-def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient) -> None:
+def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient,  prometheus_url: str) -> None:
     """Register database interaction tools with the MCP server.
 
     Args:
         mcp: The FastMCP server instance
         db_client: The ResilientDB client instance
+        prometheus_url: The URL of the Prometheus server
     """
 
     @mcp.tool
@@ -200,3 +204,63 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient) -> None:
                     "error": error_msg,
                 },
             )
+
+    @mcp.tool
+
+    async def regression_test() -> ToolResult:
+        '''query client_summary_sum{job="cpp_client_5", metrics="client_latency"}.'''
+        try:
+            async with Client(prometheus_url) as client:
+                baseline_latency_query = 'avg_over_time((rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[10m]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[10m]) > 0)[5d: 10m])'
+                current_latency_query = 'rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[10m]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[10m])'
+                current_client_throughput = 'rate(client_summary_count{job="cpp_client_5"}[10m])'
+                baseline_client_throughput = '''avg_over_time((rate(client_summary_count{job="cpp_client_5"}[10m]) > 0)[7d:10m])'''
+                
+                
+                
+                baseline_latency_result = await client.call_tool("execute_query", {"query": baseline_latency_query})
+                current_latency_result = await client.call_tool("execute_query", {"query": current_latency_query})
+                baseline_latency_content = "\n".join(
+                    item.text if hasattr(item, "text") else str(item)
+                    for item in baseline_latency_result.content
+                ) if baseline_latency_result.content else "No data returned"
+                
+                current_latency_content = "\n".join(
+                    item.text if hasattr(item, "text") else str(item)
+                    for item in current_latency_result.content
+                ) if current_latency_result.content else "No data returned"
+
+            data = json.loads(baseline_latency_content)
+            base_latency = data.get("result")[0]['value'][1] if data.get("result") else "No result"
+            data = json.loads(current_latency_content)
+            current_latency = data.get("result")[0]['value'][1] if data.get("result") else "No result"
+            change_in_latency = float(current_latency) - float(base_latency) if base_latency != "No result" and current_latency != "No result" else "Cannot calculate change in latency"
+            percent_change_in_latency = (change_in_latency / float(base_latency) * 100) if isinstance(change_in_latency, (int, float)) and float(base_latency) != 0 else "Cannot calculate percent change in latency"
+
+            return ToolResult(
+                content=[TextContent(type="text", text=f"Regression test result:\n{base_latency, current_latency, change_in_latency, percent_change_in_latency}")],
+                structured_content={
+                    "success": True,
+                    "metric": "base_latency, current_latency",
+                    "response": {
+                        "base_latency": base_latency,
+                        "current_latency": current_latency,
+                        "change_in_latency": change_in_latency,
+                        "percent_change_in_latency": percent_change_in_latency,
+                    },
+                },
+                )
+        except Exception as e:
+            error_msg = str(e)
+            return ToolResult(
+                content=[TextContent(type="text", text=f"Error running regression test: {error_msg}")],
+                structured_content={
+                    "success": False,
+                    "metric": 'client_summary_sum{job="cpp_client_5", metrics="client_latency"}',
+                    "error": error_msg,
+                },
+            )
+        
+
+      
+           
