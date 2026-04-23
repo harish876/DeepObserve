@@ -210,10 +210,39 @@ def register_database_tools(mcp: FastMCP, db_client: ResilientDBClient,  prometh
     async def regression_test() -> ToolResult:
         """Run a regression test comparing current vs baseline client latency and throughput."""
         
-        baseline_latency_query = 'avg_over_time((rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[10m]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[10m]) > 0)[5d: 10m])'
-        current_latency_query = 'rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[3h]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[3h])'
-        current_client_throughput = 'rate(client_summary_count{job="cpp_client_5"}[3h])'
-        baseline_client_throughput = '''avg_over_time((rate(client_summary_count{job="cpp_client_5"}[10m]) > 0)[7d:10m])'''
+        # baseline_latency_query = 'avg_over_time((rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[10m]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[10m]) > 0)[7d: 10m])'
+        # current_latency_query = 'rate(client_summary_sum{job="cpp_client_5", metrics="client_latency"}[3h]) / rate(client_summary_count{job="cpp_client_5", metrics="client_latency"}[10m])'
+        # current_client_throughput = 'rate(client_summary_count{job="cpp_client_5"}[3h])'
+        # baseline_client_throughput = '''avg_over_time((rate(client_summary_count{job="cpp_client_5"}[10m]) > 0)[7d:10m])'''
+        
+        CURRENT_WINDOW = "1h"
+        BASELINE_WINDOW = "7d"
+        SUBQUERY_STEP = "10m"
+
+        baseline_latency_query = f'''
+        avg_over_time((
+            rate(client_summary_sum{{job="cpp_client_5", metrics="client_latency"}}[{CURRENT_WINDOW}])
+            /
+            rate(client_summary_count{{job="cpp_client_5", metrics="client_latency"}}[{CURRENT_WINDOW}])
+            > 0
+        )[{BASELINE_WINDOW}:{SUBQUERY_STEP}])
+        '''
+
+        current_latency_query = f'''
+        rate(client_summary_sum{{job="cpp_client_5", metrics="client_latency"}}[{CURRENT_WINDOW}])
+        /
+        rate(client_summary_count{{job="cpp_client_5", metrics="client_latency"}}[{CURRENT_WINDOW}])
+        '''
+
+        current_client_throughput = f'''
+        rate(client_summary_count{{job="cpp_client_5"}}[{CURRENT_WINDOW}])
+        '''
+
+        baseline_client_throughput = f'''
+        avg_over_time((
+            rate(client_summary_count{{job="cpp_client_5"}}[{CURRENT_WINDOW}]) > 0
+        )[{BASELINE_WINDOW}:{SUBQUERY_STEP}])
+        '''
         
         
         def extract_value(result) -> float | None:
